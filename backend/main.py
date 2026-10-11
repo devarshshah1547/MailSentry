@@ -1,8 +1,11 @@
+import logging
 import os
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+
+logger = logging.getLogger("mailsentry.api")
 
 from models import EmailAnalysisRequest, AnalysisResponse, IPInformation
 from parser import parse_raw_email
@@ -122,11 +125,17 @@ async def analyze_email(request: EmailAnalysisRequest):
             analyzed_at=datetime.now(timezone.utc).isoformat(),
             source="api",
         )
-    except Exception as e:
-        import traceback
-
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception(
+            "Unexpected error processing email analysis request (payload length: %d)",
+            len(request.email_content),
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred during email analysis.",
+        )
 
 
 from demo_emails import DEMO_EMAILS

@@ -10,7 +10,7 @@ from models import EmailAnalysisRequest
 client = TestClient(app)
 
 
-def run_tests():
+def test_endpoint_validation():
     print("Testing valid payload...")
     res = client.post(
         "/analyze-email",
@@ -46,6 +46,8 @@ def run_tests():
 
     print("All Phase 2 tests passed!")
 
+
+run_tests = test_endpoint_validation
 
 if __name__ == "__main__":
     run_tests()
