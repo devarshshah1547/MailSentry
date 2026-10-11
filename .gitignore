@@ -217,3 +217,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 node_modules/
+
+# Frontend build and deployment output
+frontend/.output/
+frontend/.wrangler/
