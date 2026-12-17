@@ -121,6 +121,7 @@ export function EmailInput({
   error,
   onError,
   loadedDemo,
+  onEvidenceSource,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -129,6 +130,9 @@ export function EmailInput({
   error: string | null;
   onError?: (err: string | null) => void;
   loadedDemo: DemoScenario | null;
+  onEvidenceSource?:
+    | ((info: { filename: string; size: number; acquiredAt: string } | null) => void)
+    | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -192,7 +196,9 @@ export function EmailInput({
           return;
         }
 
+        const acquiredAt = new Date().toISOString();
         setLoadedFile({ name: file.name, size: file.size });
+        onEvidenceSource?.({ filename: file.name, size: file.size, acquiredAt });
         reportError(null);
         onChange(text);
       } catch (err) {
@@ -260,13 +266,16 @@ export function EmailInput({
 
   const handleClearFile = () => {
     setLoadedFile(null);
+    onEvidenceSource?.(null);
     onChange("");
     reportError(null);
   };
 
   const loadSampleEml = (key: "wire_transfer" | "internal_update") => {
     const sample = SAMPLE_EML_FILES[key];
+    const acquiredAt = new Date().toISOString();
     setLoadedFile({ name: sample.name, size: sample.size });
+    onEvidenceSource?.({ filename: sample.name, size: sample.size, acquiredAt });
     onChange(sample.content);
     reportError(null);
   };

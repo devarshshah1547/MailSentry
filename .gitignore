@@ -221,3 +221,7 @@ node_modules/
 # Frontend build and deployment output
 frontend/.output/
 frontend/.wrangler/
+
+# Local SQLite campaign database
+*.db
+backend/*.db

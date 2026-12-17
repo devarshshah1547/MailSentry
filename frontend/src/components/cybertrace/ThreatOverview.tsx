@@ -16,9 +16,32 @@ const levelActionMap = {
   },
 };
 
+const severityPts: Record<string, number> = {
+  CRITICAL: 50,
+  HIGH: 30,
+  MEDIUM: 15,
+  LOW: 5,
+  INFO: 0,
+};
+
 export function ThreatOverview({ result }: { result: AnalysisResult }) {
   const tone = threatTone[result.threat_level];
   const action = levelActionMap[result.threat_level];
+
+  const indicatorPts = result.indicators.reduce(
+    (sum, i) => sum + (i.score_impact ?? severityPts[i.severity] ?? 0),
+    0,
+  );
+  const authFailPts =
+    result.authentication.filter((a) => a.result === "FAIL").length * 20;
+  const domainPts =
+    result.domain_risk === "CRITICAL"
+      ? 50
+      : result.domain_risk === "HIGH"
+        ? 30
+        : result.domain_risk === "MEDIUM"
+          ? 15
+          : 0;
 
   return (
     <section aria-label="Analysis summary" className="animate-rise space-y-4">
@@ -98,10 +121,23 @@ export function ThreatOverview({ result }: { result: AnalysisResult }) {
 
           <RiskScore score={result.risk_score} level={result.threat_level} />
 
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Composite assessment from authentication cryptographic status,
-            header relay hops, and link payload analysis.
-          </p>
+          <div className="w-full space-y-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 font-mono text-[0.6rem] text-muted-foreground">
+              <span className="rounded border border-white/10 bg-black/35 px-2 py-0.5">
+                Signals: +{indicatorPts}
+              </span>
+              <span className="rounded border border-white/10 bg-black/35 px-2 py-0.5">
+                Auth Fail: +{authFailPts}
+              </span>
+              <span className="rounded border border-white/10 bg-black/35 px-2 py-0.5">
+                Domain: +{domainPts}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Deterministic weighted score from authentication status, domain
+              risk, and contextual BEC/phishing heuristics (capped at 100).
+            </p>
+          </div>
         </Panel>
 
         {/* Classification */}

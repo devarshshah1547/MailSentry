@@ -7,14 +7,29 @@ import {
   Radio,
   Building2,
   Compass,
+  Server,
+  ShieldAlert,
+  ExternalLink,
+  Info,
 } from "lucide-react";
 import type { AnalysisResult } from "@/types/analysis";
 import { Panel, PanelHeader, InfoTip } from "./primitives";
 
-function GlobeViz({ lat, lon }: { lat: number; lon: number }) {
-  // Simple orthographic-ish projection for a decorative marker.
-  const x = 70 + (lon / 180) * 52;
-  const y = 70 - (lat / 90) * 52;
+function GlobeViz({
+  lat,
+  lon,
+  hasValidCoords,
+}: {
+  lat: number;
+  lon: number;
+  hasValidCoords: boolean;
+}) {
+  // Simple orthographic-ish projection for the decorative radar marker.
+  const x = hasValidCoords ? 70 + (lon / 180) * 52 : 70;
+  const y = hasValidCoords ? 70 - (lat / 90) * 52 : 70;
+  // Equirectangular projection for map grid (240x120)
+  const mapX = ((lon + 180) / 360) * 240;
+  const mapY = ((90 - lat) / 180) * 120;
 
   return (
     <div className="relative flex flex-col items-center justify-center p-3">
@@ -29,7 +44,11 @@ function GlobeViz({ lat, lon }: { lat: number; lon: number }) {
           viewBox="0 0 140 140"
           className="relative size-44"
           role="img"
-          aria-label="Approximate origin marker on a stylised globe"
+          aria-label={
+            hasValidCoords
+              ? "Approximate origin marker on a stylised globe"
+              : "Origin coordinates unavailable"
+          }
         >
           <defs>
             <radialGradient id="globe-bg" cx="50%" cy="50%" r="50%">
@@ -69,48 +88,50 @@ function GlobeViz({ lat, lon }: { lat: number; lon: number }) {
               strokeOpacity="0.15"
             />
           ))}
-          {/* Target marker reticle */}
-          <circle
-            cx={x}
-            cy={y}
-            r="14"
-            fill="none"
-            stroke="var(--severity-high)"
-            strokeOpacity="0.3"
-            strokeDasharray="3 3"
-          />
-          <circle
-            cx={x}
-            cy={y}
-            r="8"
-            fill="var(--severity-high)"
-            fillOpacity="0.22"
-            className="animate-pulse"
-          />
-          <circle
-            cx={x}
-            cy={y}
-            r="3.2"
-            fill="var(--severity-high)"
-            style={{ filter: "drop-shadow(0 0 8px var(--severity-high))" }}
-          />
-          {/* Crosshair indicator */}
-          <line
-            x1={x - 6}
-            y1={y}
-            x2={x + 6}
-            y2={y}
-            stroke="var(--severity-high)"
-            strokeWidth="1"
-          />
-          <line
-            x1={x}
-            y1={y - 6}
-            x2={x}
-            y2={y + 6}
-            stroke="var(--severity-high)"
-            strokeWidth="1"
-          />
+          {hasValidCoords ? (
+            <>
+              <circle
+                cx={x}
+                cy={y}
+                r="14"
+                fill="none"
+                stroke="var(--severity-high)"
+                strokeOpacity="0.3"
+                strokeDasharray="3 3"
+              />
+              <circle
+                cx={x}
+                cy={y}
+                r="8"
+                fill="var(--severity-high)"
+                fillOpacity="0.22"
+                className="animate-pulse"
+              />
+              <circle
+                cx={x}
+                cy={y}
+                r="3.2"
+                fill="var(--severity-high)"
+                style={{ filter: "drop-shadow(0 0 8px var(--severity-high))" }}
+              />
+              <line
+                x1={x - 6}
+                y1={y}
+                x2={x + 6}
+                y2={y}
+                stroke="var(--severity-high)"
+                strokeWidth="1"
+              />
+              <line
+                x1={x}
+                y1={y - 6}
+                x2={x}
+                y2={y + 6}
+                stroke="var(--severity-high)"
+                strokeWidth="1"
+              />
+            </>
+          ) : null}
         </svg>
       </div>
 
@@ -118,11 +139,93 @@ function GlobeViz({ lat, lon }: { lat: number; lon: number }) {
       <div className="mt-2 flex items-center gap-3 rounded-md border border-white/10 bg-black/40 px-3 py-1 font-mono text-[0.6rem] text-muted-foreground">
         <span className="flex items-center gap-1 text-cyber-cyan">
           <Compass className="size-3" />
-          {lat.toFixed(4)}°N, {lon.toFixed(4)}°E
+          {hasValidCoords
+            ? `${lat.toFixed(4)}°, ${lon.toFixed(4)}°`
+            : "Coordinates Unavailable"}
         </span>
         <span className="text-white/20">|</span>
-        <span>RADAR ACTIVE</span>
+        <span>{hasValidCoords ? "GEO PIN ACTIVE" : "NO GEO PIN"}</span>
       </div>
+
+      {/* Equirectangular world-grid coordinate plot when real coordinates exist */}
+      {hasValidCoords ? (
+        <div className="mt-3 w-full max-w-[240px] rounded-lg border border-border/60 bg-black/45 p-2">
+          <svg
+            viewBox="0 0 240 120"
+            className="h-24 w-full"
+            role="img"
+            aria-label="Equirectangular latitude and longitude plot"
+          >
+            {[30, 60, 90].map((gy) => (
+              <line
+                key={`lat-${gy}`}
+                x1="0"
+                y1={gy}
+                x2="240"
+                y2={gy}
+                stroke="var(--cyber-cyan)"
+                strokeOpacity={gy === 60 ? "0.28" : "0.12"}
+                strokeDasharray={gy === 60 ? undefined : "2 3"}
+              />
+            ))}
+            {[60, 120, 180].map((gx) => (
+              <line
+                key={`lon-${gx}`}
+                x1={gx}
+                y1="0"
+                x2={gx}
+                y2="120"
+                stroke="var(--cyber-cyan)"
+                strokeOpacity={gx === 120 ? "0.28" : "0.12"}
+                strokeDasharray={gx === 120 ? undefined : "2 3"}
+              />
+            ))}
+            <circle
+              cx={mapX}
+              cy={mapY}
+              r="7"
+              fill="var(--severity-high)"
+              fillOpacity="0.22"
+            />
+            <circle cx={mapX} cy={mapY} r="3" fill="var(--severity-high)" />
+          </svg>
+          <a
+            href={`https://www.openstreetmap.org/?mlat=${lat.toFixed(4)}&mlon=${lon.toFixed(4)}#map=6/${lat.toFixed(4)}/${lon.toFixed(4)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1.5 flex items-center justify-center gap-1 font-mono text-[0.58rem] text-cyber-cyan hover:underline"
+          >
+            <span>Open Approximate Area in Map</span>
+            <ExternalLink className="size-2.5" />
+          </a>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function InfraFlagBadge({
+  label,
+  value,
+}: {
+  label: string;
+  value: boolean | null | undefined;
+}) {
+  const tone =
+    value === true
+      ? "border-severity-high/45 bg-severity-high/15 text-severity-high"
+      : value === false
+        ? "border-severity-low/35 bg-severity-low/10 text-severity-low"
+        : "border-border/70 bg-white/5 text-muted-foreground";
+  const statusText =
+    value === true ? "Detected" : value === false ? "Not Detected" : "Unverified";
+
+  return (
+    <div
+      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono text-[0.65rem] ${tone}`}
+    >
+      <span className="uppercase tracking-wider">{label}</span>
+      <span className="font-bold uppercase">{statusText}</span>
     </div>
   );
 }
@@ -130,6 +233,15 @@ function GlobeViz({ lat, lon }: { lat: number; lon: number }) {
 export function OriginIntelligence({ result }: { result: AnalysisResult }) {
   const g = result.geolocation;
   const [copied, setCopied] = useState(false);
+
+  const hasValidCoords =
+    g.intel_status !== "internal" &&
+    g.intel_status !== "unavailable" &&
+    (g.latitude !== 0 || g.longitude !== 0);
+
+  const ipClassLabel = (g.ip_classification || "unknown")
+    .replace("_", " ")
+    .toUpperCase();
 
   const copyIp = () => {
     navigator.clipboard?.writeText(result.ips.origin_ip);
@@ -148,21 +260,24 @@ export function OriginIntelligence({ result }: { result: AnalysisResult }) {
         right={
           <span className="flex items-center gap-1.5 rounded-md border border-cyber-violet/40 bg-cyber-violet/10 px-2.5 py-1 font-mono text-[0.58rem] tracking-[0.14em] text-cyber-violet uppercase">
             <Radio className="size-3 animate-pulse" />
-            Infrastructure Trace
+            {g.intel_source ? `Source: ${g.intel_source}` : "Infrastructure Trace"}
           </span>
         }
       />
       <div className="grid gap-6 p-5 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="grid gap-3.5 sm:grid-cols-2">
-          {/* Origin IP card with copy button */}
-          <div className="sm:col-span-2 flex items-center justify-between rounded-xl border border-cyber-cyan/30 bg-cyber-cyan/[0.05] p-3.5">
+          {/* Origin IP card with classification badge and copy button */}
+          <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyber-cyan/30 bg-cyber-cyan/[0.05] p-3.5">
             <div>
-              <div className="flex items-center gap-1.5 font-mono text-[0.62rem] tracking-[0.18em] text-cyber-cyan uppercase font-semibold">
-                Origin IP (Ingress Hop)
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[0.62rem] tracking-[0.18em] text-cyber-cyan uppercase font-semibold">
+                <span>Origin IP (Trusted Boundary Ingress)</span>
                 <InfoTip
                   label="Origin IP"
-                  text="The earliest externally observed IP address in the relay chain — the closest available proxy for where the message entered public infrastructure."
+                  text="The earliest reliable external public IP entering the trusted mail-server boundary. Private, loopback, and reserved ranges are excluded from public geolocation."
                 />
+                <span className="rounded border border-cyber-cyan/40 bg-black/40 px-2 py-0.5 text-[0.56rem]">
+                  {ipClassLabel}
+                </span>
               </div>
               <div className="mt-1 font-mono text-base font-bold text-cyber-cyan">
                 {result.ips.origin_ip}
@@ -194,7 +309,7 @@ export function OriginIntelligence({ result }: { result: AnalysisResult }) {
             </div>
             <div className="mt-1 font-medium text-foreground/95">
               {g.country}
-              {g.region ? `, ${g.region}` : ""}
+              {g.region && g.region !== g.country ? `, ${g.region}` : ""}
             </div>
             <div className="text-xs text-muted-foreground">
               {g.city || "City unavailable"}
@@ -203,18 +318,52 @@ export function OriginIntelligence({ result }: { result: AnalysisResult }) {
 
           <div className="rounded-xl border border-border/60 bg-black/25 p-3.5">
             <div className="flex items-center gap-1.5 font-mono text-[0.6rem] tracking-wider text-muted-foreground uppercase">
-              <Building2 className="size-3 text-cyber-cyan" /> ISP / ASN Carrier
+              <Building2 className="size-3 text-cyber-cyan" /> ISP & ASN
             </div>
             <div
               className="mt-1 font-mono text-sm font-semibold text-foreground/95 truncate"
-              title={g.organization}
+              title={g.isp || g.organization}
             >
-              {g.organization}
+              {g.isp || g.organization}
             </div>
-            <div className="text-xs text-muted-foreground">
-              Autonomous System Transit
+            <div className="text-xs text-muted-foreground font-mono truncate">
+              ASN: {g.asn || "Unavailable"}
             </div>
           </div>
+
+          <div className="rounded-xl border border-border/60 bg-black/25 p-3.5">
+            <div className="flex items-center gap-1.5 font-mono text-[0.6rem] tracking-wider text-muted-foreground uppercase">
+              <Server className="size-3 text-cyber-cyan" /> Network Organisation
+            </div>
+            <div
+              className="mt-1 font-mono text-xs font-semibold text-foreground/95 truncate"
+              title={g.network_org || g.organization}
+            >
+              {g.network_org || g.organization}
+            </div>
+            <div
+              className="mt-0.5 text-xs text-muted-foreground truncate"
+              title={g.hosting_provider || undefined}
+            >
+              Hosting: {g.hosting_provider || "Unavailable"}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border/60 bg-black/25 p-3.5 space-y-1.5">
+            <div className="flex items-center gap-1.5 font-mono text-[0.6rem] tracking-wider text-muted-foreground uppercase">
+              <ShieldAlert className="size-3 text-cyber-cyan" /> Infrastructure Signals
+            </div>
+            <InfraFlagBadge label="VPN / Proxy" value={g.is_vpn_or_proxy} />
+            <InfraFlagBadge label="Hosting / VPS" value={g.is_hosting} />
+            <InfraFlagBadge label="Tor Exit" value={g.is_tor} />
+          </div>
+
+          {g.origin_notes ? (
+            <div className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-border/60 bg-black/25 p-3.5 text-xs text-muted-foreground">
+              <Info className="mt-0.5 size-3.5 shrink-0 text-cyber-cyan" />
+              <span>{g.origin_notes}</span>
+            </div>
+          ) : null}
 
           <div className="sm:col-span-2 rounded-xl border border-border/60 bg-black/25 p-3.5">
             <div className="flex items-center justify-between">
@@ -238,7 +387,11 @@ export function OriginIntelligence({ result }: { result: AnalysisResult }) {
           </div>
         </div>
 
-        <GlobeViz lat={g.latitude} lon={g.longitude} />
+        <GlobeViz
+          lat={g.latitude}
+          lon={g.longitude}
+          hasValidCoords={hasValidCoords}
+        />
       </div>
       <p className="flex items-start gap-2 border-t border-border/70 px-5 py-3 text-xs text-muted-foreground">
         <MapPin

@@ -83,7 +83,9 @@ function Node({ hop, index }: { hop: RelayHop; index: number }) {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-mono text-[0.6rem] tracking-wider text-muted-foreground uppercase">
-            <span className="font-bold text-cyber-cyan">HOP 0{index + 1}</span>
+            <span className="font-bold text-cyber-cyan">
+              HOP {String(index + 1).padStart(2, "0")}
+            </span>
             <span>•</span>
             <span className="truncate">{hop.label}</span>
           </div>
@@ -105,7 +107,14 @@ function Node({ hop, index }: { hop: RelayHop; index: number }) {
         </div>
 
         <div className="mt-2 flex items-center justify-between text-[0.68rem] text-muted-foreground">
-          <span>{hop.type}</span>
+          <div className="flex items-center gap-1.5">
+            <span>{hop.type}</span>
+            {hop.ip_classification ? (
+              <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[0.55rem] uppercase text-muted-foreground">
+                {hop.ip_classification.replace("_", " ")}
+              </span>
+            ) : null}
+          </div>
           <span className="font-mono text-[0.62rem] text-cyber-cyan/75">
             Details ➔
           </span>

@@ -6,8 +6,15 @@ from models import (
     Geolocation,
     ThreatLevel,
 )
-from parser import ParsedEmail, extract_ipv4s
-from typing import List, Tuple
+from parser import ParsedEmail, extract_ips
+from ip_intel import classify_ip, lookup_ip_intelligence
+from domain_intel import (
+    CORE_TRUSTED_DOMAINS,
+    KNOWN_BRAND_DOMAINS,
+    analyze_lookalike_domain,
+)
+from bec_detector import detect_bec_and_social_engineering, SEVERITY_POINTS
+from typing import List, Optional, Tuple
 from urllib.parse import urlparse
 import re
 
@@ -29,40 +36,13 @@ SENSITIVE_ROLES = [
 ]
 
 # For the MVP, we assume these are the domains the system is protecting or trusts
-TRUSTED_DOMAINS = ["company.example", "internal-corp.example", "paypal.com"]
+TRUSTED_DOMAINS = CORE_TRUSTED_DOMAINS
 
 
 def is_lookalike(domain1: str, domain2: str) -> bool:
     if not domain1 or not domain2 or domain1 == domain2:
         return False
-    # Simple substitution heuristics
-    d1_clean = (
-        domain1.replace("0", "o")
-        .replace("1", "l")
-        .replace("1", "i")
-        .replace("5", "s")
-        .replace("rn", "m")
-        .replace("-", "")
-    )
-    d2_clean = (
-        domain2.replace("0", "o")
-        .replace("1", "l")
-        .replace("1", "i")
-        .replace("5", "s")
-        .replace("rn", "m")
-        .replace("-", "")
-    )
-
-    if d1_clean == d2_clean and domain1 != domain2:
-        return True
-
-    brand = domain2.split(".")[0]
-    if brand in domain1 and domain1 != domain2:
-        # Very loose heuristic for MVP
-        if "security" in domain1 or "support" in domain1 or "finance" in domain1:
-            return True
-
-    return False
+    return analyze_lookalike_domain(domain1, reference_domains=[domain2]) is not None
 
 
 def analyze_identity(email: ParsedEmail) -> List[ThreatIndicator]:
@@ -82,6 +62,9 @@ def analyze_identity(email: ParsedEmail) -> List[ThreatIndicator]:
                 severity="HIGH",
                 explanation=f"Replies would be routed to an unrelated domain ({reply_to_domain}) rather than the apparent sender ({from_domain}).",
                 category="identity",
+                signal_type="impersonation",
+                score_impact=SEVERITY_POINTS["HIGH"],
+                evidence=[f"From: {from_domain}", f"Reply-To: {reply_to_domain}"],
             )
         )
 
@@ -94,6 +77,9 @@ def analyze_identity(email: ParsedEmail) -> List[ThreatIndicator]:
                 severity="MEDIUM",
                 explanation=f"The underlying envelope sender ({return_path_domain}) does not match the visible From domain ({from_domain}).",
                 category="identity",
+                signal_type="impersonation",
+                score_impact=SEVERITY_POINTS["MEDIUM"],
+                evidence=[f"From: {from_domain}", f"Return-Path: {return_path_domain}"],
             )
         )
 
@@ -110,24 +96,30 @@ def analyze_identity(email: ParsedEmail) -> List[ThreatIndicator]:
                     severity="CRITICAL",
                     explanation=f"Message claims to originate from a sensitive role ('{email.from_name}') but originates from an external or untrusted domain ({from_domain}).",
                     category="identity",
+                    signal_type="impersonation",
+                    score_impact=SEVERITY_POINTS["CRITICAL"],
+                    evidence=[f"Display Name: {email.from_name}", f"From Domain: {from_domain}"],
                 )
             )
 
     # 4. Suspicious Domain (Lookalike)
-    for trusted in TRUSTED_DOMAINS:
-        if is_lookalike(from_domain, trusted):
-            # Check if we already have it
-            if not any(i.id == "sus-domain" for i in indicators):
-                indicators.append(
-                    ThreatIndicator(
-                        id="sus-domain",
-                        title="Suspicious Domain",
-                        severity="HIGH",
-                        explanation=f"Domain ({from_domain}) resembles a trusted brand but uses altered naming.",
-                        category="domain",
-                    )
-                )
-            break
+    lookalike_match = analyze_lookalike_domain(from_domain)
+    if lookalike_match is not None and not any(i.id == "sus-domain" for i in indicators):
+        indicators.append(
+            ThreatIndicator(
+                id="sus-domain",
+                title="Suspicious Domain",
+                severity="HIGH",
+                explanation=lookalike_match.explanation,
+                category="domain",
+                signal_type="domain",
+                score_impact=SEVERITY_POINTS["HIGH"],
+                evidence=[
+                    f"{from_domain} ~ {lookalike_match.target_domain}",
+                    f"Heuristic: {lookalike_match.technique}",
+                ],
+            )
+        )
 
     # 5. Aligned Identity (INFO)
     if not indicators:
@@ -139,6 +131,8 @@ def analyze_identity(email: ParsedEmail) -> List[ThreatIndicator]:
                     severity="INFO",
                     explanation="From, Reply-To and Return-Path all reference the same organisational domain.",
                     category="identity",
+                    signal_type=None,
+                    score_impact=0,
                 )
             )
         elif from_domain and not reply_to_domain and from_domain == return_path_domain:
@@ -149,6 +143,8 @@ def analyze_identity(email: ParsedEmail) -> List[ThreatIndicator]:
                     severity="INFO",
                     explanation="From and Return-Path reference the same domain, with no conflicting Reply-To.",
                     category="identity",
+                    signal_type=None,
+                    score_impact=0,
                 )
             )
 
@@ -257,87 +253,16 @@ def analyze_authentication(email: ParsedEmail) -> List[AuthenticationCheck]:
 
 def analyze_content(
     email: ParsedEmail,
+    has_header_impersonation: bool = False,
 ) -> Tuple[List[ThreatIndicator], List[SuspiciousLink]]:
-    indicators: List[ThreatIndicator] = []
     suspicious_links: List[SuspiciousLink] = []
 
-    body = email.body.lower()
-    subject = email.subject.lower()
-    full_text = f"{subject} {body}"
-
-    # Keyword categories
-    urgency_keywords = [
-        "urgent",
-        "immediately",
-        "within 24 hours",
-        "action required",
-        "final warning",
-        "suspend",
-    ]
-    credential_keywords = [
-        "verify your account",
-        "confirm your identity",
-        "reset password",
-        "login",
-        "confirm your password",
-        "verify now",
-    ]
-    payment_keywords = [
-        "wire transfer",
-        "invoice attached",
-        "unpaid invoice",
-        "process the attached",
-        "payment",
-        "vendor payment",
-        "confidential",
-    ]
-
-    has_urgency = any(kw in full_text for kw in urgency_keywords)
-    has_credential = any(kw in full_text for kw in credential_keywords)
-    has_payment = any(kw in full_text for kw in payment_keywords)
-
-    # 1. Content Indicators
-    if has_credential and has_urgency:
-        indicators.append(
-            ThreatIndicator(
-                id="credential",
-                title="Credential Harvesting Language",
-                severity="HIGH",
-                explanation="Body pressures the recipient to verify or confirm credentials under a deadline.",
-                category="content",
-            )
-        )
-    elif has_credential:
-        indicators.append(
-            ThreatIndicator(
-                id="credential-mild",
-                title="Suspicious Call To Action",
-                severity="MEDIUM",
-                explanation="Message contains requests to login or verify identity.",
-                category="content",
-            )
-        )
-
-    if has_payment and (has_urgency or "confidential" in full_text):
-        indicators.append(
-            ThreatIndicator(
-                id="bec",
-                title="Payment Fraud Language",
-                severity="HIGH",
-                explanation="Urgent or confidential financial request, common in Business Email Compromise.",
-                category="content",
-            )
-        )
-    elif has_urgency and not has_credential and not has_payment:
-        indicators.append(
-            ThreatIndicator(
-                id="urgency",
-                title="Urgency / Coercion",
-                severity="LOW",
-                explanation="Message contains urgent language often used to coerce recipients.",
-                category="content",
-            )
-        )
+    # 1. Contextual BEC, credential harvesting, and social engineering heuristics
+    indicators = detect_bec_and_social_engineering(
+        email.subject,
+        email.body,
+        has_header_impersonation=has_header_impersonation,
+    )
 
     # 2. URL Analysis
     for url in email.urls:
@@ -369,12 +294,14 @@ def analyze_content(
                 risk = "HIGH"
                 reason = "URL uses a raw IP address instead of a domain name."
 
-            # Suspicious lookalikes in URLs
-            for trusted in TRUSTED_DOMAINS:
-                if is_lookalike(host, trusted):
-                    risk = "CRITICAL"
-                    reason = f"Lookalike domain '{host}' used in a link to deceive the recipient."
-                    break
+    # Suspicious lookalikes in URLs
+            url_match = analyze_lookalike_domain(host)
+            if url_match is not None:
+                risk = "CRITICAL"
+                reason = (
+                    f"Lookalike domain '{host}' mimics '{url_match.target_domain}' "
+                    f"({url_match.technique.replace('_', ' ')})."
+                )
         except Exception:
             pass
 
@@ -396,6 +323,9 @@ def analyze_content(
                     severity="HIGH",
                     explanation="Message contains one or more high-risk links designed for credential harvesting or deception.",
                     category="url",
+                    signal_type="phishing",
+                    score_impact=SEVERITY_POINTS["HIGH"],
+                    evidence=[l.url for l in high_risk_links[:2]],
                 )
             )
 
@@ -408,19 +338,19 @@ def analyze_domain_risk(email: ParsedEmail) -> Tuple[str, str]:
     if not from_domain:
         return "INFO", "Domain not evaluated (missing)."
 
-    if from_domain in TRUSTED_DOMAINS:
+    if from_domain in TRUSTED_DOMAINS or from_domain in KNOWN_BRAND_DOMAINS:
         return (
             "LOW",
-            "Domain is recognized as trusted internal or known good infrastructure.",
+            "Domain matches a recognized trusted or reference organization domain.",
         )
 
-    # Check for lookalike
-    for trusted in TRUSTED_DOMAINS:
-        if is_lookalike(from_domain, trusted):
-            return (
-                "CRITICAL",
-                f"Domain closely resembles a trusted brand ({trusted}) but uses altered characters.",
-            )
+    # Check for lookalike / typosquatting across protected & known brand domains
+    lookalike_match = analyze_lookalike_domain(from_domain)
+    if lookalike_match is not None:
+        return (
+            "CRITICAL",
+            f"Domain closely resembles a trusted brand ({lookalike_match.target_domain}). {lookalike_match.explanation}",
+        )
 
     # Check for excessive hyphens or unusual structure
     if from_domain.count("-") >= 3:
@@ -439,53 +369,173 @@ def analyze_domain_risk(email: ParsedEmail) -> Tuple[str, str]:
     # Default unknown domain
     return (
         "INFO",
-        "Unknown domain; insufficient live DNS/WHOIS data for deep reputation analysis.",
+        "No heuristic lookalike patterns detected; verify DNS/RDAP records for live registration and infrastructure details.",
     )
 
 
-def analyze_relay_path(email: ParsedEmail) -> Tuple[str, List[RelayHop]]:
-    relay_path: List[RelayHop] = []
-    originating_ip = "Unknown"
+def _extract_root_domain(host: str) -> str:
+    """Extract a coarse organizational domain (last two labels) for boundary matching."""
+    cleaned = (host or "").strip().lower().rstrip(".")
+    if not cleaned or "." not in cleaned:
+        return cleaned
+    parts = [p for p in cleaned.split(".") if p]
+    if len(parts) >= 2:
+        return ".".join(parts[-2:])
+    return cleaned
 
-    # Received headers are prepended by each MTA.
-    # index 0 (top-most) = Final hop
-    # index -1 (bottom-most) = First hop (Origin)
-    # We reverse it to build a chronological timeline (Hop 1 = Origin).
+
+def _extract_hop_hosts_and_ip(rec: str) -> Tuple[str, str, str]:
+    """Extract (from_host, by_host, sending_ip) from a single Received header."""
+    from_match = re.search(
+        r"\bfrom\s+([^\s();]+)", rec, re.IGNORECASE
+    )
+    by_match = re.search(
+        r"\bby\s+([^\s();]+)", rec, re.IGNORECASE
+    )
+    from_host = from_match.group(1).strip("[]") if from_match else "Unknown"
+    by_host = by_match.group(1).strip("[]") if by_match else ""
+
+    # Prefer IP appearing in the `from` clause (before `by`) so we don't pick a receiver IP.
+    by_split = re.split(r"\bby\b", rec, maxsplit=1, flags=re.IGNORECASE)
+    from_clause = by_split[0] if by_split else rec
+    from_ips = extract_ips(from_clause)
+    if from_ips:
+        sending_ip = from_ips[0]
+    else:
+        all_ips = extract_ips(rec)
+        sending_ip = all_ips[0] if all_ips else "Unknown"
+
+    return from_host, by_host, sending_ip
+
+
+def analyze_relay_path(email: ParsedEmail) -> Tuple[str, List[RelayHop]]:
+    """
+    Reconstruct chronological SMTP Received hops and select the most reliable
+    external originating IP while respecting trusted receiving boundaries and
+    excluding private/reserved/invalid IPs.
+    """
+    relay_path: List[RelayHop] = []
+    if not email.received_headers:
+        return "Unknown", relay_path
+
+    # Received headers are prepended by each MTA:
+    # index 0 (top-most) = final receiving perimeter MTA
+    # index -1 (bottom-most) = earliest claimed hop
     chronological_received = list(reversed(email.received_headers))
 
-    hop_number = 1
+    parsed_hops = []
     for rec in chronological_received:
-        ips = extract_ipv4s(rec)
-
-        # 'Received: from [IP or Domain] ...'
-        # The first IP listed is usually the sending server for this hop.
-        ip_address = ips[0] if ips else "Unknown"
-
-        # Simple domain extraction heuristic from the 'from' clause
-        domain = "Unknown"
-        domain_match = re.search(
-            r"from\s+([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", rec, re.IGNORECASE
+        from_host, by_host, ip_address = _extract_hop_hosts_and_ip(rec)
+        ip_class, class_reason = classify_ip(ip_address)
+        parsed_hops.append(
+            {
+                "raw": rec,
+                "from_host": from_host,
+                "by_host": by_host,
+                "ip": ip_address,
+                "ip_class": ip_class,
+                "class_reason": class_reason,
+            }
         )
-        if domain_match:
-            domain = domain_match.group(1)
 
-        is_suspicious = False
-        # For the hackathon MVP, we can flag specific test IPs or patterns as suspicious
-        if ip_address in ["103.45.67.89", "1.1.1.1"]:
-            is_suspicious = True
+    # Determine receiving perimeter boundary domain from the top-most Received header
+    # (or fallback to Authentication-Results authserv-id).
+    top_hop = parsed_hops[-1]
+    boundary_domains = set()
+    if top_hop["by_host"]:
+        boundary_domains.add(_extract_root_domain(top_hop["by_host"]))
+    for auth_hdr in email.auth_results:
+        authserv = auth_hdr.split(";", 1)[0].strip().split()[0] if ";" in auth_hdr else ""
+        if authserv and "." in authserv:
+            boundary_domains.add(_extract_root_domain(authserv))
 
-        status = "SUSPECT" if is_suspicious else "OK"
+    # Walk top-down (newest -> oldest) across trusted receiving hops to locate
+    # the earliest reliable external public IP entering the trusted boundary.
+    boundary_ingress_idx: Optional[int] = None
+    trusted_indices = set()
+    expected_internal_by: Optional[str] = None
 
-        if hop_number == 1:
-            label = "Probable Originating IP"
+    for idx in range(len(parsed_hops) - 1, -1, -1):
+        hop = parsed_hops[idx]
+        by_root = _extract_root_domain(hop["by_host"])
+        in_boundary = (
+            idx == len(parsed_hops) - 1
+            or (by_root and by_root in boundary_domains)
+            or (
+                expected_internal_by is not None
+                and hop["by_host"]
+                and hop["by_host"].lower() == expected_internal_by.lower()
+            )
+        )
+        if not in_boundary:
+            break
+
+        trusted_indices.add(idx)
+
+        if hop["ip_class"] == "public":
+            # First public IP handing off into the trusted receiving boundary.
+            boundary_ingress_idx = idx
+            break
+
+        # Internal/private handoff inside receiving org; track `from_host` as next expected `by`.
+        if hop["ip_class"] in {"private", "loopback", "link_local"}:
+            expected_internal_by = hop["from_host"] if hop["from_host"] != "Unknown" else None
+            if hop["by_host"] and "." in hop["by_host"]:
+                boundary_domains.add(_extract_root_domain(hop["by_host"]))
+
+    # Determine originating IP string without ever treating private/reserved IPs as public origin.
+    if boundary_ingress_idx is not None:
+        originating_ip = parsed_hops[boundary_ingress_idx]["ip"]
+    else:
+        # Check if any hop had private/internal or reserved IPs only
+        has_private = any(
+            h["ip_class"] in {"private", "loopback", "link_local"} for h in parsed_hops
+        )
+        has_reserved = any(h["ip_class"] == "reserved" for h in parsed_hops)
+        if has_private or has_reserved:
+            originating_ip = "No Public Origin IP"
+        else:
+            originating_ip = "Unknown"
+
+    total = len(parsed_hops)
+    for idx, hop in enumerate(parsed_hops):
+        hop_number = idx + 1
+        ip_address = hop["ip"]
+        ip_class = hop["ip_class"]
+        domain = hop["from_host"]
+        is_trusted = idx in trusted_indices
+
+        if idx == boundary_ingress_idx:
+            label = "Boundary Ingress IP"
             hop_type = "SENDER"
-            originating_ip = ip_address
-        elif hop_number == len(chronological_received):
+            status = "OK"
+            detail = (
+                f"IP: {ip_address} | Classification: {ip_class.upper()} | "
+                f"Verified external handoff into trusted receiving boundary ({hop['by_host'] or 'receiving MTA'})."
+            )
+        elif idx == total - 1:
             label = "Final Delivery"
             hop_type = "MX"
+            status = "OK"
+            detail = f"IP: {ip_address} | Classification: {ip_class.upper()} | Final perimeter delivery hop."
+        elif is_trusted and ip_class in {"private", "loopback", "link_local"}:
+            label = "Trusted Internal Relay"
+            hop_type = "MTA"
+            status = "OK"
+            detail = f"IP: {ip_address} | Classification: {ip_class.upper()} | Internal relay inside receiving perimeter."
+        elif not is_trusted:
+            label = "Pre-Boundary Relay"
+            hop_type = "MTA" if idx > 0 else "SENDER"
+            status = "UNVERIFIED"
+            detail = (
+                f"IP: {ip_address} | Classification: {ip_class.upper()} | "
+                "Precedes the trusted receiving boundary; header could be forged by upstream senders."
+            )
         else:
             label = "Intermediate Relay"
             hop_type = "MTA"
+            status = "UNVERIFIED" if ip_class in {"reserved", "unavailable"} else "OK"
+            detail = f"IP: {ip_address} | Classification: {ip_class.upper()} | {hop['class_reason']}"
 
         relay_path.append(
             RelayHop(
@@ -494,83 +544,17 @@ def analyze_relay_path(email: ParsedEmail) -> Tuple[str, List[RelayHop]]:
                 hostname=domain if domain != "Unknown" else ip_address,
                 type=hop_type,
                 status=status,
-                detail=f"IP: {ip_address}",
+                detail=detail,
+                ip_classification=ip_class,
             )
         )
-        hop_number += 1
 
     return originating_ip, relay_path
 
 
 def get_geolocation(ip_address: str) -> Geolocation:
-    import ipaddress
-
-    # Handle missing/unknown IP
-    if not ip_address or ip_address.lower() == "unknown":
-        return Geolocation(
-            country="Unknown Country",
-            region="Unknown Region",
-            city="Unknown City",
-            organization="Unknown ISP",
-            latitude=0.0,
-            longitude=0.0,
-        )
-
-    # Handle private/local IPs
-    try:
-        ip_obj = ipaddress.ip_address(ip_address)
-        if ip_obj.is_private or ip_obj.is_loopback:
-            return Geolocation(
-                country="Internal Network",
-                region="Local",
-                city="Localhost",
-                organization="Private Infrastructure",
-                latitude=0.0,
-                longitude=0.0,
-            )
-    except ValueError:
-        pass  # Not a valid IP string
-
-    # Mock Database for MVP
-    MOCK_GEO_DB = {
-        "103.45.67.89": {
-            "country": "Russia",
-            "region": "Leningrad Oblast",
-            "city": "St. Petersburg",
-            "organization": "AS12345 Bulletproof Hosting",
-            "latitude": 59.9311,
-            "longitude": 30.3609,
-        },
-        "9.9.9.9": {
-            "country": "North Korea",
-            "region": "Pyongyang",
-            "city": "Pyongyang",
-            "organization": "AS999 KPTC",
-            "latitude": 39.0392,
-            "longitude": 125.7625,
-        },
-        "1.1.1.1": {
-            "country": "United States",
-            "region": "California",
-            "city": "San Francisco",
-            "organization": "Cloudflare, Inc.",
-            "latitude": 37.7749,
-            "longitude": -122.4194,
-        },
-    }
-
-    if ip_address in MOCK_GEO_DB:
-        return Geolocation(**MOCK_GEO_DB[ip_address])
-
-    # Fallback for unknown public IPs
-    return Geolocation(
-        country="Unknown Region",
-        region="Unknown Region",
-        city="Unknown City",
-        organization="Unknown ISP",
-        latitude=0.0,
-        longitude=0.0,
-    )
+    """Resolve real IP geolocation and infrastructure intelligence (no hardcoded fake data)."""
+    return lookup_ip_intelligence(ip_address)
 
 
 def calculate_threat_score(

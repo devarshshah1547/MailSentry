@@ -38,6 +38,8 @@ class ParsedEmail(BaseModel):
     urls: List[str] = []
     # IPs extracted from received headers
     received_ips: List[str] = []
+    # Supplemental originating IP headers (e.g. X-Originating-IP, X-Sender-IP)
+    x_originating_ip: str = ""
 
 
 def extract_domain(email_addr: str) -> str:
@@ -65,6 +67,30 @@ def extract_ipv4s(text: str) -> List[str]:
         except ValueError:
             pass
     return valid_ips
+
+
+def extract_ips(text: str) -> List[str]:
+    """Extract valid IPv4 and IPv6 addresses from header text, preserving order."""
+    if not text:
+        return []
+    found: List[str] = []
+    # Match IPv4 tokens or candidate IPv6 tokens (with optional IPv6: prefix)
+    token_pattern = re.compile(
+        r"(?:IPv6:)?([0-9a-fA-F:]+:[0-9a-fA-F:]*|[0-9]{1,3}(?:\.[0-9]{1,3}){3})"
+    )
+    for match in token_pattern.finditer(text):
+        candidate = match.group(1).strip("[](),;")
+        # Skip single-colon port-like strings or time fragments; require >= 2 colons for IPv6
+        if ":" in candidate and candidate.count(":") < 2:
+            continue
+        try:
+            ip_obj = ipaddress.ip_address(candidate)
+            ip_str = str(ip_obj)
+            if ip_str not in found:
+                found.append(ip_str)
+        except ValueError:
+            pass
+    return found
 
 
 def parse_raw_email(raw_content: str) -> ParsedEmail:
@@ -148,11 +174,20 @@ def parse_raw_email(raw_content: str) -> ParsedEmail:
 
     result.urls = extract_urls(result.body)
 
-    # Extract IPs from Received headers
+    # Extract IPs from Received headers (IPv4 and IPv6)
     for header in result.received_headers:
-        ips = extract_ipv4s(header)
+        ips = extract_ips(header)
         for ip in ips:
             if ip not in result.received_ips:
                 result.received_ips.append(ip)
+
+    # Extract optional X-Originating-IP / X-Sender-IP as supplemental context
+    for hdr_name in ("X-Originating-IP", "X-Sender-IP"):
+        hdr_val = str(msg.get(hdr_name, "")).strip()
+        if hdr_val:
+            hdr_ips = extract_ips(hdr_val)
+            if hdr_ips:
+                result.x_originating_ip = hdr_ips[0]
+                break
 
     return result

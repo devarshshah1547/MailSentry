@@ -7,6 +7,7 @@ import {
   Globe2,
   FileSearch,
   Lock,
+  FileDown,
 } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { TopNav } from "./TopNav";
@@ -21,16 +22,28 @@ import { OriginIntelligence } from "./OriginIntelligence";
 import { RelayPath } from "./RelayPath";
 import { ThreatIndicators } from "./ThreatIndicators";
 import { ForensicAssessment } from "./ForensicAssessment";
+import { CampaignCorrelationPanel } from "./CampaignCorrelation";
 import { SystemStatus } from "./SystemStatus";
 import { Panel } from "./primitives";
 import { DEMO_EMAILS } from "@/data/mockAnalysis";
 import {
   analyzeEmail,
   fetchDemoEmails,
+  computeSha256Hex,
+  downloadForensicPdf,
+  fetchDomainIntelligence,
+  fetchCampaignCorrelation,
+  clearCampaignHistory,
   AnalysisError,
   EMPTY_INPUT_MESSAGE,
 } from "@/lib/analyze-email";
-import type { AnalysisResult, DemoScenario } from "@/types/analysis";
+import type {
+  AnalysisResult,
+  CampaignCorrelation,
+  DemoScenario,
+  DomainIntelligence,
+  EvidenceMetadata,
+} from "@/types/analysis";
 
 type Phase = "idle" | "loading" | "result";
 
@@ -41,6 +54,22 @@ export function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [demo, setDemo] = useState<DemoScenario | null>(null);
   const [demoEmails, setDemoEmails] = useState<Record<string, string>>({});
+  const [evidenceSource, setEvidenceSource] = useState<{
+    filename: string;
+    size: number;
+    acquiredAt: string;
+  } | null>(null);
+  const [evidenceMeta, setEvidenceMeta] = useState<EvidenceMetadata | null>(
+    null,
+  );
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [domainIntel, setDomainIntel] = useState<DomainIntelligence | null>(
+    null,
+  );
+  const [campaignCorr, setCampaignCorr] = useState<CampaignCorrelation | null>(
+    null,
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fetch demo emails on mount
@@ -54,12 +83,36 @@ export function Dashboard() {
       return;
     }
     setError(null);
+    setPdfError(null);
     setPhase("loading");
     const started = Date.now();
     try {
-      const data = await analyzeEmail(raw);
+      const normalizedRaw = raw.trim();
+      const acquiredAt =
+        evidenceSource?.acquiredAt || new Date().toISOString();
+      const originalFilename =
+        evidenceSource?.filename ||
+        (demo ? `demo-${demo}.eml` : "pasted-email.txt");
+      const [{ sha256, byteLength }, data] = await Promise.all([
+        computeSha256Hex(normalizedRaw),
+        analyzeEmail(raw),
+      ]);
+      const [dIntel, cCorr] = await Promise.all([
+        data.domain && data.domain !== "unknown"
+          ? fetchDomainIntelligence(data.domain)
+          : Promise.resolve(null),
+        fetchCampaignCorrelation({ sha256, emailContent: normalizedRaw }),
+      ]);
       const wait = Math.max(0, TOTAL_MS - (Date.now() - started));
       timer.current = setTimeout(() => {
+        setEvidenceMeta({
+          originalFilename,
+          byteLength,
+          sha256,
+          acquiredAt,
+        });
+        setDomainIntel(dIntel);
+        setCampaignCorr(cCorr);
         setResult(data);
         setPhase("result");
       }, wait);
@@ -71,20 +124,79 @@ export function Dashboard() {
           : "Unable to analyze email. Please verify that the FastAPI backend server is running on http://127.0.0.1:8000.",
       );
     }
-  }, [raw]);
+  }, [raw, evidenceSource, demo]);
+
+  const handleDownloadPdf = useCallback(async () => {
+    if (!result || !raw.trim()) return;
+    setPdfLoading(true);
+    setPdfError(null);
+    try {
+      const { blob, filename } = await downloadForensicPdf({
+        emailContent: raw,
+        originalFilename: evidenceMeta?.originalFilename,
+        acquiredAt: evidenceMeta?.acquiredAt,
+        analysis: result,
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setPdfError(
+        e instanceof AnalysisError
+          ? e.message
+          : "Failed to download forensic PDF report.",
+      );
+    } finally {
+      setPdfLoading(false);
+    }
+  }, [result, raw, evidenceMeta]);
+
+  const handleClearCampaignHistory = useCallback(async () => {
+    const ok = await clearCampaignHistory();
+    if (ok && evidenceMeta?.sha256) {
+      setCampaignCorr({
+        target_sha256: evidenceMeta.sha256,
+        total_stored_emails: 0,
+        status: "insufficient_history",
+        campaign_risk_level: result?.threat_level ?? "LOW",
+        campaign_summary:
+          "Campaign history cleared. Analyze additional emails to detect shared infrastructure, domains, or coordinated phishing patterns.",
+        shared_indicators: [],
+        related_emails: [],
+        graph_nodes: [],
+        graph_edges: [],
+      });
+    }
+  }, [evidenceMeta, result]);
 
   const handleReset = () => {
     if (timer.current) clearTimeout(timer.current);
     setResult(null);
     setPhase("idle");
     setError(null);
+    setPdfError(null);
     setRaw("");
     setDemo(null);
+    setEvidenceSource(null);
+    setEvidenceMeta(null);
+    setDomainIntel(null);
+    setCampaignCorr(null);
   };
 
   const loadDemo = (s: DemoScenario) => {
-    setRaw(demoEmails[s] || DEMO_EMAILS[s].raw);
+    const content = demoEmails[s] || DEMO_EMAILS[s].raw;
+    setRaw(content);
     setDemo(s);
+    setEvidenceSource({
+      filename: `demo-${s}.eml`,
+      size: new TextEncoder().encode(content).byteLength,
+      acquiredAt: new Date().toISOString(),
+    });
     setError(null);
     setResult(null);
     setPhase("idle");
@@ -164,20 +276,44 @@ export function Dashboard() {
                         {new Date(result.analyzed_at).toLocaleTimeString()}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleReset}
-                      className="inline-flex items-center gap-2 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 px-4 py-2 text-sm font-medium text-cyber-cyan transition-all hover:bg-cyber-cyan/20 hover:-translate-y-0.5 hover:shadow-[0_0_20px_-5px_var(--cyber-cyan)]"
-                    >
-                      <RotateCcw className="size-4" aria-hidden />
-                      New Investigation
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleDownloadPdf}
+                        disabled={pdfLoading}
+                        className="inline-flex items-center gap-2 rounded-lg border border-cyber-violet/50 bg-cyber-violet/15 px-4 py-2 text-sm font-medium text-foreground transition-all hover:bg-cyber-violet/25 hover:-translate-y-0.5 hover:shadow-[0_0_20px_-5px_var(--cyber-violet)] disabled:opacity-50"
+                      >
+                        <FileDown className="size-4 text-cyber-violet" aria-hidden />
+                        {pdfLoading
+                          ? "Generating PDF..."
+                          : "Download Forensic Report"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="inline-flex items-center gap-2 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 px-4 py-2 text-sm font-medium text-cyber-cyan transition-all hover:bg-cyber-cyan/20 hover:-translate-y-0.5 hover:shadow-[0_0_20px_-5px_var(--cyber-cyan)]"
+                      >
+                        <RotateCcw className="size-4" aria-hidden />
+                        New Investigation
+                      </button>
+                    </div>
                   </div>
+                  {pdfError ? (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-severity-high/40 bg-severity-high/10 px-4 py-2 text-xs text-severity-high"
+                    >
+                      {pdfError}
+                    </div>
+                  ) : null}
 
                   <ThreatOverview result={result} />
 
                   <div className="grid gap-6 2xl:grid-cols-2">
-                    <SenderIntelligence result={result} />
+                    <SenderIntelligence
+                      result={result}
+                      domainIntel={domainIntel}
+                    />
                     <AuthenticationStatus result={result} />
                   </div>
 
@@ -191,7 +327,15 @@ export function Dashboard() {
 
                   <OriginIntelligence result={result} />
                   <RelayPath result={result} />
-                  <ForensicAssessment result={result} />
+                  <ForensicAssessment
+                    result={result}
+                    evidence={evidenceMeta}
+                    rawEmail={raw}
+                  />
+                  <CampaignCorrelationPanel
+                    correlation={campaignCorr}
+                    onClearHistory={handleClearCampaignHistory}
+                  />
                 </>
               ) : (
                 <>
@@ -206,6 +350,7 @@ export function Dashboard() {
                     error={error}
                     onError={setError}
                     loadedDemo={demo}
+                    onEvidenceSource={setEvidenceSource}
                   />
 
                   {phase === "loading" ? (
