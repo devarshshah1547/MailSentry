@@ -1,5 +1,13 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { RotateCcw, Terminal } from "lucide-react";
+import {
+  RotateCcw,
+  Terminal,
+  ShieldCheck,
+  Cpu,
+  Globe2,
+  FileSearch,
+  Lock,
+} from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { TopNav } from "./TopNav";
 import { EmailInput } from "./EmailInput";
@@ -16,7 +24,12 @@ import { ForensicAssessment } from "./ForensicAssessment";
 import { SystemStatus } from "./SystemStatus";
 import { Panel } from "./primitives";
 import { DEMO_EMAILS } from "@/data/mockAnalysis";
-import { analyzeEmail, AnalysisError, EMPTY_INPUT_MESSAGE } from "@/lib/analyze-email";
+import {
+  analyzeEmail,
+  fetchDemoEmails,
+  AnalysisError,
+  EMPTY_INPUT_MESSAGE,
+} from "@/lib/analyze-email";
 import type { AnalysisResult, DemoScenario } from "@/types/analysis";
 
 type Phase = "idle" | "loading" | "result";
@@ -32,9 +45,7 @@ export function Dashboard() {
 
   // Fetch demo emails on mount
   useEffect(() => {
-    import("@/lib/analyze-email").then(({ fetchDemoEmails }) => {
-      fetchDemoEmails().then((emails) => setDemoEmails(emails));
-    });
+    fetchDemoEmails().then((emails) => setDemoEmails(emails));
   }, []);
 
   const handleAnalyze = useCallback(async () => {
@@ -54,7 +65,11 @@ export function Dashboard() {
       }, wait);
     } catch (e) {
       setPhase("idle");
-      setError(e instanceof AnalysisError ? e.message : "Unable to analyze email. Please try again.");
+      setError(
+        e instanceof AnalysisError
+          ? e.message
+          : "Unable to analyze email. Please verify that the FastAPI backend server is running on http://127.0.0.1:8000.",
+      );
     }
   }, [raw]);
 
@@ -82,35 +97,77 @@ export function Dashboard() {
         <div className="cyber-grid" aria-hidden />
         <TopNav />
 
-        <main className="mx-auto max-w-[1600px] px-4 pt-10 pb-20 sm:px-6">
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_290px]">
+        <main className="mx-auto max-w-[1600px] px-4 pt-8 pb-20 sm:px-6">
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-6">
-              <section className="max-w-3xl">
-                <p className="flex items-center gap-2 font-mono text-[0.62rem] tracking-[0.28em] text-cyber-cyan uppercase">
-                  <Terminal className="size-3.5" aria-hidden /> Forensic Investigation Console
-                </p>
-                <h1 className="mt-3 font-display text-4xl leading-[1.05] font-bold tracking-tight text-foreground sm:text-5xl">
-                  <span className="block text-glow-cyan">EMAIL THREAT</span>
-                  <span className="block bg-gradient-to-r from-cyber-cyan via-cyber-blue to-cyber-violet bg-clip-text text-transparent">
-                    INVESTIGATION
-                  </span>
-                </h1>
-                <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-                  Analyze suspicious email content, trace infrastructure, identify threat indicators and generate a
-                  forensic assessment.
-                </p>
+              {/* Hero Banner Section */}
+              <section className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-r from-card via-black/40 to-card p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
+                <div className="absolute top-0 right-0 -mr-16 -mt-16 size-64 rounded-full bg-cyber-cyan/10 blur-3xl pointer-events-none" />
+                <div className="absolute bottom-0 left-1/3 -mb-20 size-64 rounded-full bg-cyber-violet/10 blur-3xl pointer-events-none" />
+
+                <div className="relative">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="cyber-badge">
+                      <Terminal className="size-3" aria-hidden />
+                      Forensic SOC Console
+                    </span>
+                    <span className="cyber-badge border-cyber-violet/30 text-cyber-violet bg-cyber-violet/10">
+                      <ShieldCheck className="size-3" aria-hidden />
+                      RFC 822 & MIME Parser
+                    </span>
+                    <span className="cyber-badge border-cyber-blue/30 text-cyber-blue bg-cyber-blue/10">
+                      <Lock className="size-3" aria-hidden />
+                      Privacy Guaranteed
+                    </span>
+                  </div>
+
+                  <h1 className="mt-4 font-display text-4xl leading-[1.08] font-bold tracking-tight text-foreground sm:text-5xl">
+                    <span className="block text-glow-cyan text-foreground">
+                      EMAIL THREAT
+                    </span>
+                    <span className="block bg-gradient-to-r from-cyber-cyan via-cyber-blue to-cyber-violet bg-clip-text text-transparent">
+                      INVESTIGATION & FORENSICS
+                    </span>
+                  </h1>
+
+                  <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+                    Inspect raw email messages, parse cryptographic
+                    SPF/DKIM/DMARC headers, map intermediate server relays, and
+                    assess threats using multi-layered forensic intelligence.
+                  </p>
+
+                  {/* Feature capabilities bar */}
+                  <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/60 pt-4 font-mono text-[0.68rem] text-muted-foreground">
+                    <div className="flex items-center gap-1.5">
+                      <Cpu className="size-3.5 text-cyber-cyan" />
+                      <span>6 Threat Heuristic Engines</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <FileSearch className="size-3.5 text-cyber-blue" />
+                      <span>Direct .eml & .msg Drag & Drop</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Globe2 className="size-3.5 text-cyber-violet" />
+                      <span>Origin Infrastructure Geolocation</span>
+                    </div>
+                  </div>
+                </div>
               </section>
 
               {phase === "result" && result ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-mono text-[0.62rem] tracking-[0.2em] text-muted-foreground uppercase">
-                      Investigation report • Synthetic dataset
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <span className="size-2 rounded-full bg-cyber-cyan animate-pulse" />
+                      <p className="font-mono text-[0.68rem] tracking-[0.2em] text-foreground/90 uppercase font-semibold">
+                        Forensic Assessment Report • Generated at{" "}
+                        {new Date(result.analyzed_at).toLocaleTimeString()}
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={handleReset}
-                      className="inline-flex items-center gap-2 rounded-lg border border-border/80 bg-white/[0.03] px-4 py-2 text-sm text-foreground/85 transition-colors hover:border-cyber-cyan/45 hover:text-cyber-cyan"
+                      className="inline-flex items-center gap-2 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 px-4 py-2 text-sm font-medium text-cyber-cyan transition-all hover:bg-cyber-cyan/20 hover:-translate-y-0.5 hover:shadow-[0_0_20px_-5px_var(--cyber-cyan)]"
                     >
                       <RotateCcw className="size-4" aria-hidden />
                       New Investigation
@@ -147,24 +204,54 @@ export function Dashboard() {
                     onAnalyze={handleAnalyze}
                     onLoadDemo={loadDemo}
                     error={error}
+                    onError={setError}
                     loadedDemo={demo}
                   />
+
                   {phase === "loading" ? (
                     <AnalysisLoader />
                   ) : (
                     <Panel interactive={false} className="p-6">
-                      <h2 className="font-display text-sm font-semibold tracking-[0.2em] text-foreground/90 uppercase">
-                        How this investigation works
-                      </h2>
-                      <ol className="mt-4 grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+                      <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                        <h2 className="font-display text-sm font-semibold tracking-[0.2em] text-foreground/90 uppercase">
+                          Investigation Pipeline Architecture
+                        </h2>
+                        <span className="font-mono text-[0.6rem] tracking-[0.16em] text-cyber-cyan uppercase">
+                          Zero External Telemetry
+                        </span>
+                      </div>
+
+                      <ol className="mt-5 grid gap-4 text-sm text-muted-foreground sm:grid-cols-3">
                         {[
-                          "Paste a raw email with headers, or load one of the three synthetic scenarios.",
-                          "The engine parses identity, authentication, content and relay evidence.",
-                          "A scored forensic report is produced with probable originating infrastructure.",
-                        ].map((t, i) => (
-                          <li key={t} className="rounded-lg border border-border/60 bg-black/20 p-4">
-                            <span className="font-mono text-xs text-cyber-cyan">0{i + 1}</span>
-                            <p className="mt-2 leading-relaxed">{t}</p>
+                          {
+                            step: "01",
+                            title: "RFC 822 Ingestion",
+                            desc: "Drag & drop raw .eml files or paste ASCII message headers. Multi-part MIME is extracted in-memory.",
+                          },
+                          {
+                            step: "02",
+                            title: "Cryptographic & Identity Audit",
+                            desc: "Authenticates SPF, DKIM, and DMARC alignment, inspects Return-Path, and detects executive impersonation.",
+                          },
+                          {
+                            step: "03",
+                            title: "Forensic Scoring & Trace",
+                            desc: "Calculates a 0-100 risk score, traces hop infrastructure to probable origin IP, and generates an actionable report.",
+                          },
+                        ].map((item) => (
+                          <li
+                            key={item.step}
+                            className="group relative overflow-hidden rounded-xl border border-border/70 bg-gradient-to-b from-white/[0.03] to-transparent p-5 transition-all hover:border-cyber-cyan/40 hover:-translate-y-1 hover:shadow-lg"
+                          >
+                            <span className="font-mono text-sm font-bold text-cyber-cyan group-hover:text-glow-cyan">
+                              {item.step}
+                            </span>
+                            <h3 className="mt-2 font-display text-sm font-bold tracking-wide text-foreground">
+                              {item.title}
+                            </h3>
+                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                              {item.desc}
+                            </p>
                           </li>
                         ))}
                       </ol>

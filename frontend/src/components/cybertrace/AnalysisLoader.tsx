@@ -20,7 +20,10 @@ export function AnalysisLoader() {
   const [step, setStep] = useState(0);
 
   useEffect(() => {
-    const id = setInterval(() => setStep((s) => Math.min(s + 1, ANALYSIS_STEPS.length)), STEP_MS);
+    const id = setInterval(
+      () => setStep((s) => Math.min(s + 1, ANALYSIS_STEPS.length)),
+      STEP_MS,
+    );
     return () => clearInterval(id);
   }, []);
 
@@ -28,7 +31,10 @@ export function AnalysisLoader() {
 
   return (
     <Panel interactive={false} className="animate-rise overflow-hidden">
-      <PanelHeader title="Investigation In Progress" icon={<Radar className="size-4 animate-pulse-soft" aria-hidden />} />
+      <PanelHeader
+        title="Investigation In Progress"
+        icon={<Radar className="size-4 animate-pulse-soft" aria-hidden />}
+      />
       <div className="p-5">
         <div className="relative h-1.5 overflow-hidden rounded-full bg-white/5">
           <div

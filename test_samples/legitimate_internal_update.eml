@@ -1,0 +1,29 @@
+Return-Path: <notifications@company.example>
+Received: from mail.company.example (mail.company.example [198.51.100.10])
+    by mail.company.example with ESMTPS; Tue, 13 Oct 2026 10:00:00 +0000
+Authentication-Results: mail.company.example;
+    spf=pass smtp.mailfrom=company.example;
+    dkim=pass header.d=company.example;
+    dmarc=pass policy.dmarc=reject
+Message-ID: <update-20261013-001@company.example>
+From: "IT Operations" <notifications@company.example>
+Reply-To: notifications@company.example
+To: all-staff@company.example
+Subject: Scheduled Cloud Infrastructure Maintenance - Saturday 02:00 UTC
+Date: Tue, 13 Oct 2026 09:59:45 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+Hi Team,
+
+Please be aware that routine maintenance on our internal data reporting clusters 
+is scheduled for Saturday between 02:00 and 03:30 UTC.
+
+No downtime is expected for email or core communications. No action is required from your side.
+
+If you have any questions, please contact the IT Helpdesk directly via internal Slack.
+
+Thank you,
+IT Operations Team
+Company Inc.

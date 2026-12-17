@@ -1,0 +1,63 @@
+Return-Path: <bounce@finance-wire-relay.top>
+Received: from mx01.company.example (mx01.company.example [192.0.2.1])
+    by mail.company.example with ESMTPS; Mon, 12 Oct 2026 08:30:15 +0000
+Received: from relay02.bulletproof-vps.net (relay02.bulletproof-vps.net [103.45.67.89])
+    by mx01.company.example with ESMTP; Mon, 12 Oct 2026 08:30:02 +0000
+Authentication-Results: mail.company.example;
+    spf=fail smtp.mailfrom=finance-wire-relay.top;
+    dkim=fail header.d=company.example;
+    dmarc=fail policy.dmarc=reject
+Message-ID: <wire-urgent-20261012@finance-wire-relay.top>
+From: "Robert Vance (CEO)" <ceo@company.example>
+Reply-To: executive.assistant@company-finance-wire.top
+To: finance-team@company.example
+Subject: URGENT: Confidential Wire Transfer Authorization Required Before 12:00 PM
+Date: Mon, 12 Oct 2026 08:29:45 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="----=_Part_849201_572910"
+
+------=_Part_849201_572910
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+Team,
+
+I am currently in an executive board meeting and cannot take phone calls. 
+
+We need to finalize the confidential vendor acquisition payment of $64,800 today. Please review the transaction invoice and confirm your employee credentials to release the funds:
+
+http://secure-login.paypa1.com/finance/wire-approval?session=9f28a1c8
+
+Please treat this as strictly confidential and reply directly to this email once processed.
+
+Best regards,
+Robert Vance
+Chief Executive Officer
+Company Inc.
+
+------=_Part_849201_572910
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: Arial, sans-serif; color: #222;">
+<p>Team,</p>
+<p>I am currently in an executive board meeting and cannot take phone calls.</p>
+<p>We need to finalize the confidential vendor acquisition payment of <strong>$64,800</strong> today. Please review the transaction invoice and confirm your employee credentials to release the funds:</p>
+<p style="margin: 20px 0;">
+  <a href="http://secure-login.paypa1.com/finance/wire-approval?session=9f28a1c8" 
+     style="background-color: #0070ba; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+     Review &amp; Approve Wire Transfer
+  </a>
+</p>
+<p>Please treat this as strictly confidential and reply directly to this email once processed.</p>
+<br>
+<p>Best regards,<br>
+<strong>Robert Vance</strong><br>
+Chief Executive Officer<br>
+Company Inc.</p>
+</body>
+</html>
+------=_Part_849201_572910--

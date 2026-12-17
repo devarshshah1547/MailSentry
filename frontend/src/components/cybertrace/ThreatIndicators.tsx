@@ -1,7 +1,19 @@
-import { Globe, Mail, MessageSquareWarning, Link2, KeyRound, Server, type LucideIcon } from "lucide-react";
+import {
+  Globe,
+  Mail,
+  MessageSquareWarning,
+  Link2,
+  KeyRound,
+  Server,
+  type LucideIcon,
+} from "lucide-react";
 import type { AnalysisResult, ThreatIndicator } from "@/types/analysis";
 import { Panel, PanelHeader, SeverityBadge } from "./primitives";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const icons: Record<ThreatIndicator["category"], LucideIcon> = {
   domain: Globe,
@@ -15,7 +27,10 @@ const icons: Record<ThreatIndicator["category"], LucideIcon> = {
 export function ThreatIndicators({ result }: { result: AnalysisResult }) {
   return (
     <Panel className="animate-rise overflow-hidden">
-      <PanelHeader title="Indicators" icon={<MessageSquareWarning className="size-4" aria-hidden />} />
+      <PanelHeader
+        title="Indicators"
+        icon={<MessageSquareWarning className="size-4" aria-hidden />}
+      />
       <div className="flex flex-wrap gap-2.5 p-5">
         {result.indicators.map((ind) => {
           const Icon = icons[ind.category];
@@ -26,7 +41,9 @@ export function ThreatIndicators({ result }: { result: AnalysisResult }) {
                 <span className="text-sm text-foreground/90">{ind.title}</span>
                 <SeverityBadge severity={ind.severity} />
               </TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs leading-relaxed">{ind.explanation}</TooltipContent>
+              <TooltipContent className="max-w-xs text-xs leading-relaxed">
+                {ind.explanation}
+              </TooltipContent>
             </Tooltip>
           );
         })}

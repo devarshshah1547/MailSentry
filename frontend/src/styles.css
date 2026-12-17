@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap");
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
@@ -108,8 +109,12 @@
   --sidebar-border: oklch(0.75 0.06 220 / 16%);
   --sidebar-ring: var(--ring);
 
-  --glow-cyan: 0 0 0 1px oklch(0.82 0.14 197 / 18%), 0 18px 40px -18px oklch(0.82 0.14 197 / 35%);
-  --shadow-depth: 0 30px 60px -30px oklch(0.05 0.02 250 / 90%), 0 2px 0 0 oklch(1 0 0 / 4%) inset;
+  --glow-cyan:
+    0 0 0 1px oklch(0.82 0.14 197 / 18%),
+    0 18px 40px -18px oklch(0.82 0.14 197 / 35%);
+  --shadow-depth:
+    0 30px 60px -30px oklch(0.05 0.02 250 / 90%),
+    0 2px 0 0 oklch(1 0 0 / 4%) inset;
 }
 
 @theme inline {
@@ -154,9 +159,21 @@
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(90rem 50rem at 50% -10%, oklch(0.35 0.09 250 / 45%), transparent 60%),
-    radial-gradient(60rem 40rem at 100% 10%, oklch(0.4 0.12 300 / 22%), transparent 60%),
-    radial-gradient(50rem 40rem at 0% 60%, oklch(0.4 0.11 200 / 18%), transparent 60%),
+    radial-gradient(
+      90rem 50rem at 50% -10%,
+      oklch(0.35 0.09 250 / 45%),
+      transparent 60%
+    ),
+    radial-gradient(
+      60rem 40rem at 100% 10%,
+      oklch(0.4 0.12 300 / 22%),
+      transparent 60%
+    ),
+    radial-gradient(
+      50rem 40rem at 0% 60%,
+      oklch(0.4 0.11 200 / 18%),
+      transparent 60%
+    ),
     var(--color-background);
 }
 
@@ -183,8 +200,11 @@
   position: relative;
   border-radius: var(--radius-2xl);
   border: 1px solid oklch(0.8 0.08 220 / 14%);
-  background:
-    linear-gradient(160deg, oklch(0.34 0.03 250 / 55%), oklch(0.19 0.02 258 / 75%));
+  background: linear-gradient(
+    160deg,
+    oklch(0.34 0.03 250 / 55%),
+    oklch(0.19 0.02 258 / 75%)
+  );
   backdrop-filter: blur(18px) saturate(130%);
   box-shadow: var(--shadow-depth);
 }
@@ -212,7 +232,12 @@
 }
 
 @utility hairline {
-  background: linear-gradient(90deg, transparent, oklch(0.82 0.14 197 / 45%), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    oklch(0.82 0.14 197 / 45%),
+    transparent
+  );
 }
 
 @keyframes flow-dash {
@@ -255,8 +280,45 @@
   animation: rise-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@utility animate-pulse-soft {
-  animation: pulse-soft 2.2s ease-in-out infinite;
+@keyframes cyber-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@utility cyber-shimmer {
+  background: linear-gradient(
+    90deg,
+    oklch(0.82 0.14 197),
+    oklch(0.68 0.17 255),
+    oklch(0.68 0.19 300),
+    oklch(0.82 0.14 197)
+  );
+  background-size: 300% 300%;
+  animation: cyber-shimmer 8s ease infinite;
+}
+
+@utility cyber-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid oklch(0.82 0.14 197 / 35%);
+  background: oklch(0.82 0.14 197 / 8%);
+  color: var(--cyber-cyan);
+  box-shadow: 0 0 16px -4px oklch(0.82 0.14 197 / 30%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -268,4 +330,3 @@
     transition-duration: 0.001ms !important;
   }
 }
-
